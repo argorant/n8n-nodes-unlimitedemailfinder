@@ -1,0 +1,69 @@
+{
+  "name": "n8n-nodes-unlimitedemailfinder",
+  "version": "1.0.0",
+  "description": "Find a work email from a name and a company domain in n8n with Unlimited Email Finder, one person or a whole list. Every plan is unlimited, plans differ only in speed. Works in workflows and as an AI agent tool.",
+  "license": "MIT",
+  "homepage": "https://unlimitedemailfinder.com",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "unlimited-email-finder",
+    "email-finder",
+    "find-email",
+    "work-email",
+    "email-lookup",
+    "lead-enrichment",
+    "lead-generation",
+    "ai-agent"
+  ],
+  "author": {
+    "name": "Unlimited",
+    "email": "support@argorant.com",
+    "url": "https://unlimitedemailfinder.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/argorant/n8n-nodes-unlimitedemailfinder.git"
+  },
+  "bugs": {
+    "url": "https://github.com/argorant/n8n-nodes-unlimitedemailfinder/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "files": [
+    "dist",
+    "!dist/templates",
+    "!dist/tsconfig.tsbuildinfo"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/UnlimitedEmailFinderApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/UnlimitedEmailFinder/UnlimitedEmailFinder.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "0.57.4",
+    "eslint": "9.32.0",
+    "prettier": "3.6.2",
+    "release-it": "^21.1.0",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

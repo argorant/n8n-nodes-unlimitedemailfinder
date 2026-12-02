@@ -1,0 +1,353 @@
+{
+  "name": "Find work emails for a CSV of names and companies with Unlimited Email Finder and save the file to Google Drive",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Find emails for a list of people",
+        "formDescription": "Upload a CSV with a name and a company domain or website in each row. You get the same file back in Google Drive with the work emails added.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "CSV file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".csv",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1f58bac5-d064-5e26-ae42-9530b7221910",
+      "name": "Upload a List of People",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "bd0608ea-5549-5510-9809-d51fb1b150cc"
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "CSV_file",
+        "options": {
+          "headerRow": true
+        }
+      },
+      "id": "3d40a177-9afd-5e58-a899-2c4393d1bb5c",
+      "name": "Read the CSV Rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Finds the columns by their header: first and last name (or one full name column) and the domain or website.\nconst rows = $input.all().map((i) => i.json);\nconst headers = Object.keys(rows[0] ?? {});\nconst pick = (re) => headers.find((h) => re.test(h.trim()));\nconst firstCol = pick(/^first[ _-]?name$|^first$|^given[ _-]?name$/i);\nconst lastCol = pick(/^last[ _-]?name$|^last$|^surname$|^family[ _-]?name$/i);\nconst fullCol = pick(/^(full[ _-]?)?name$|^contact[ _-]?name$|^person$/i);\nconst domainCol = pick(/domain/i) ?? pick(/website|^url$|^site$/i);\nif (!domainCol || (!(firstCol && lastCol) && !fullCol)) {\n  throw new Error('Add a header row with first_name, last_name (or one name column) and domain or website.');\n}\nreturn rows.map((row) => {\n  let first = firstCol ? String(row[firstCol] ?? '').trim() : '';\n  let last = lastCol ? String(row[lastCol] ?? '').trim() : '';\n  if ((!first || !last) && fullCol) {\n    const parts = String(row[fullCol] ?? '').trim().split(/\\s+/);\n    first = first || parts[0] || '';\n    last = last || parts.slice(1).join(' ');\n  }\n  return { json: { ...row, _first: first, _last: last, _domain: String(row[domainCol] ?? '').trim() } };\n}).filter((i) => i.json._first && i.json._last && i.json._domain);"
+      },
+      "id": "d6626044-50bb-5899-9f0b-91f16f4a1bc7",
+      "name": "Find Name and Domain in Each Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "list",
+        "operation": "find",
+        "nameFormat": "firstLast",
+        "firstName": "={{ $json._first }}",
+        "lastName": "={{ $json._last }}",
+        "domain": "={{ $json._domain }}",
+        "name": "=CSV upload {{ $now.toFormat(\"yyyy-LL-dd HH:mm\") }}",
+        "waitForResults": true,
+        "options": {
+          "maxWaitMinutes": 60,
+          "pollSeconds": 30
+        }
+      },
+      "id": "ae62b5eb-523f-51d7-8422-d3997cdd26f6",
+      "name": "Find the Emails as One List",
+      "type": "n8n-nodes-unlimitedemailfinder.unlimitedEmailFinder",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fold = (v) => String(v ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');\nconst cleanDomain = (v) => {\n  let s = String(v ?? '').trim().toLowerCase();\n  if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);\n  s = s.replace(/^[a-z][a-z0-9+.-]*:\\/\\//, '').split(/[/?#\\s]/)[0].replace(/:\\d+$/, '').replace(/\\.$/, '').replace(/^www\\d?\\./, '');\n  return /^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(s) ? s : '';\n};\nconst key = (first, last, domain) => `${cleanDomain(domain)}|${fold(String(first) + String(last))}`;\n// Every original row keeps its columns and gets found_email, email_status and email_confidence.\nconst byKey = new Map($input.all().map((i) => [key(i.json.first_name, i.json.last_name, i.json.domain), i.json]));\nreturn $('Find Name and Domain in Each Row').all().map((i) => {\n  const { _first, _last, _domain, ...row } = i.json;\n  const r = byKey.get(key(_first, _last, _domain)) ?? { email: null, status: 'not_found', confidence: 0 };\n  return { json: { ...row, found_email: r.email ?? '', email_status: r.status, email_confidence: r.confidence } };\n});"
+      },
+      "id": "31614871-0c45-559c-8305-a8cf960ee751",
+      "name": "Join Results With the Original Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "=emails-found-{{ $now.toFormat(\"yyyy-LL-dd\") }}.csv"
+        }
+      },
+      "id": "52d33db4-5250-5724-bafa-e922e3e4859d",
+      "name": "Build the Result CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $binary.data.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root"
+        },
+        "options": {}
+      },
+      "id": "3b269919-f404-53ce-b022-3684f0ba80ad",
+      "name": "Save the File to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Join Results With the Original Rows').all().map((i) => i.json.email_status);\nconst n = (s) => rows.filter((x) => x === s).length;\nreturn [{ json: { total: rows.length, found: n('found'), catch_all: n('catch_all'), not_found: n('not_found') } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "cb3e68aa-1472-55a4-8cad-7ce910c38d2c",
+      "name": "Summarize the Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Your list is ready",
+        "completionMessage": "={{ $json.total }} people looked up. {{ $json.found }} emails found and {{ $json.catch_all }} catch-all emails with a lower confidence; {{ $json.not_found }} people had no email. The file is in Google Drive.",
+        "options": {}
+      },
+      "id": "c446da57-f230-5c88-9d06-0358c1c88db9",
+      "name": "Show the Result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "The list could not be looked up",
+        "completionMessage": "={{ $json.error }}",
+        "options": {}
+      },
+      "id": "cd3856c4-f490-51d6-8fc6-666871202aaf",
+      "name": "Show the Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Find work emails for a CSV of names\n\nUpload a list of people with their company and get the same file back with the work emails added. Handy for trade show scans, webinar attendees, LinkedIn exports and account lists.\n\n### Who it is for\nSales and marketing teams who have names and companies but no emails.\n\n### How it works\n1. Open the form URL and upload the CSV.\n2. Every row with a name and a domain goes to Unlimited Email Finder as one list.\n3. Results are joined back to the full rows (three new columns, found_email, email_status and email_confidence).\n4. The file is saved to Google Drive.\n5. The form shows the counts.\n\n### Set up\n1. Unlimited Email Finder credential.\n2. Google Drive credential; pick the folder in the Drive node.\n3. Activate the workflow and open the form's production URL.\n\n### Limits\nOne list takes up to 100,000 people. The Unlimited Email Finder node waits until the list is done, up to the Max Wait in its options.\n\n### Community node\nThis template uses the community node **n8n-nodes-unlimitedemailfinder** (1.0.0, [npm](https://www.npmjs.com/package/n8n-nodes-unlimitedemailfinder)). On n8n Cloud and self-hosted n8n, open the nodes panel, search Unlimited Email Finder and install it. Create a Unlimited Email Finder API credential with a key from app.unlimitedemailfinder.com/api-keys.\n\n### About Unlimited Email Finder\nUnlimited Email Finder finds the work email of a person from the name and the company domain. Every plan is unlimited; plans differ only in speed, so looking people up again never costs extra. Each person comes back found, catch_all or not_found, with a confidence from 0 to 100.",
+        "height": 800,
+        "width": 640,
+        "color": 4
+      },
+      "id": "3458ad7a-1e92-5248-bb32-d4241bd79147",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Upload and read\n\nThe form takes the CSV. The columns are found by their header, first and last name or one name column, plus the domain or website.",
+        "height": 306,
+        "width": 700,
+        "color": 7
+      },
+      "id": "1395f9a5-6be9-5beb-b6a2-91fb637ae6cd",
+      "name": "Note 1: 1. Upload and read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -136
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find as one list\n\nEvery person goes to Unlimited Email Finder in one list. Results are joined back to the original rows, so no column of the file is lost.",
+        "height": 306,
+        "width": 460,
+        "color": 5
+      },
+      "id": "4da329ff-e64d-5673-9c33-c45503a0f886",
+      "name": "Note 2: 2. Find as one list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        -136
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. File and answer\n\nThe joined rows become one CSV in Google Drive, and the form shows the counts.",
+        "height": 306,
+        "width": 940,
+        "color": 3
+      },
+      "id": "a0ac731c-372c-5004-9db3-bafbc114ee26",
+      "name": "Note 3: 3. File and answer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        -136
+      ]
+    }
+  ],
+  "connections": {
+    "Upload a List of People": {
+      "main": [
+        [
+          {
+            "node": "Read the CSV Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the CSV Rows": {
+      "main": [
+        [
+          {
+            "node": "Find Name and Domain in Each Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Name and Domain in Each Row": {
+      "main": [
+        [
+          {
+            "node": "Find the Emails as One List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the Emails as One List": {
+      "main": [
+        [
+          {
+            "node": "Join Results With the Original Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show the Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join Results With the Original Rows": {
+      "main": [
+        [
+          {
+            "node": "Build the Result CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the Result CSV": {
+      "main": [
+        [
+          {
+            "node": "Save the File to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the File to Drive": {
+      "main": [
+        [
+          {
+            "node": "Summarize the Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize the Run": {
+      "main": [
+        [
+          {
+            "node": "Show the Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,470 @@
+{
+  "name": "Fill in missing work emails in a Google Sheet every night with Unlimited Email Finder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 2
+            }
+          ]
+        }
+      },
+      "id": "ef3c7696-8b6e-55f3-a69f-6ea0af9598e5",
+      "name": "Every Night at 2 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8ccbde17-8dfe-505e-b3b6-f7c1279ee42e",
+              "name": "first_name_column",
+              "value": "first_name",
+              "type": "string"
+            },
+            {
+              "id": "187f9420-d7e6-5ac9-aecc-7cb807218a0a",
+              "name": "last_name_column",
+              "value": "last_name",
+              "type": "string"
+            },
+            {
+              "id": "562ccfc1-eb12-5e9e-a028-5a28d6727d03",
+              "name": "domain_column",
+              "value": "domain",
+              "type": "string"
+            },
+            {
+              "id": "e1c0969e-00c6-5657-8213-5fe60056de94",
+              "name": "email_column",
+              "value": "email",
+              "type": "string"
+            },
+            {
+              "id": "9c7ce4a6-eb86-5ff3-b3b3-db3fe3573d33",
+              "name": "list_name",
+              "value": "Nightly sheet fill",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "940a3416-c5b0-531f-bbea-5d013a51b1f7",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "options": {}
+      },
+      "id": "e8ba585d-ed4a-58f3-9379-34c9b9198d46",
+      "name": "Read All Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const fold = (v) => String(v ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');\nconst cleanDomain = (v) => {\n  let s = String(v ?? '').trim().toLowerCase();\n  if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);\n  s = s.replace(/^[a-z][a-z0-9+.-]*:\\/\\//, '').split(/[/?#\\s]/)[0].replace(/:\\d+$/, '').replace(/\\.$/, '').replace(/^www\\d?\\./, '');\n  return /^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(s) ? s : '';\n};\nconst key = (first, last, domain) => `${cleanDomain(domain)}|${fold(String(first) + String(last))}`;\n// Rows with a first name, a last name and a company domain, but no email and no earlier lookup.\nconst s = $('Settings').first().json;\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  const first = String(r[s.first_name_column] ?? '').trim();\n  const last = String(r[s.last_name_column] ?? '').trim();\n  const domain = cleanDomain(r[s.domain_column]);\n  if (!first || !last || !domain) continue;\n  if (String(r[s.email_column] ?? '').trim() || r.email_status) continue;\n  out.push({ json: { row_number: r.row_number, first_name: first, last_name: last, domain } });\n}\nreturn out;"
+      },
+      "id": "46afff57-11a0-54d9-82f3-3b8585cfc229",
+      "name": "Pick Rows Without an Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2dcf8e98-0e4c-50b0-b855-300959c3bd85",
+              "leftValue": "={{ $json.first_name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4ddfc27-9021-59f6-9edd-d826b690069c",
+      "name": "Any Rows to Fill",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "list",
+        "operation": "find",
+        "nameFormat": "firstLast",
+        "firstName": "={{ $json.first_name }}",
+        "lastName": "={{ $json.last_name }}",
+        "domain": "={{ $json.domain }}",
+        "name": "={{ $('Settings').first().json.list_name }} {{ $now.toFormat('yyyy-LL-dd') }}",
+        "waitForResults": true,
+        "options": {
+          "maxWaitMinutes": 120,
+          "pollSeconds": 30
+        }
+      },
+      "id": "723be889-da7d-5a48-ac93-b01685ebe24a",
+      "name": "Find the Emails as One List",
+      "type": "n8n-nodes-unlimitedemailfinder.unlimitedEmailFinder",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fold = (v) => String(v ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');\nconst cleanDomain = (v) => {\n  let s = String(v ?? '').trim().toLowerCase();\n  if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);\n  s = s.replace(/^[a-z][a-z0-9+.-]*:\\/\\//, '').split(/[/?#\\s]/)[0].replace(/:\\d+$/, '').replace(/\\.$/, '').replace(/^www\\d?\\./, '');\n  return /^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(s) ? s : '';\n};\nconst key = (first, last, domain) => `${cleanDomain(domain)}|${fold(String(first) + String(last))}`;\n// One result per person; the same person can sit in several rows, so every row gets its result.\nconst s = $('Settings').first().json;\nconst byKey = new Map($input.all().map((i) => [key(i.json.first_name, i.json.last_name, i.json.domain), i.json]));\nconst now = new Date().toISOString();\nreturn $('Pick Rows Without an Email').all().map((i) => i.json)\n  .filter((r) => byKey.has(key(r.first_name, r.last_name, r.domain)))\n  .map((r) => {\n    const res = byKey.get(key(r.first_name, r.last_name, r.domain));\n    return { json: { row_number: r.row_number, [s.email_column]: res.email ?? '', email_status: res.status,\n      email_confidence: res.confidence, checked_at: now } };\n  });"
+      },
+      "id": "09e8b291-fd11-5456-90ee-4b80fc097a31",
+      "name": "Match Results to Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "af3a3484-616d-55d7-85da-32b0927d6b48",
+      "name": "Write Emails Back to the Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = { found: 0, catch_all: 0, not_found: 0 };\nfor (const i of $('Match Results to Rows').all()) counts[i.json.email_status] = (counts[i.json.email_status] ?? 0) + 1;\nconst total = Object.values(counts).reduce((a, b) => a + b, 0);\nreturn [{ json: { total, ...counts } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "3e545b18-152e-56f3-b137-7b534d98ba96",
+      "name": "Count Tonight's Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=Sheet fill done. {{ $json.total }} people looked up, {{ $json.found }} found, {{ $json.catch_all }} catch-all and {{ $json.not_found }} not found. The emails are in the sheet.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "2f5babaf-85f4-5d3f-978e-47ca3cbe6a6a",
+      "name": "Post the Nightly Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=The nightly sheet fill stopped. The error was {{ $json.error }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "2eb93546-a54a-52c4-b4af-3837f22e6928",
+      "name": "Alert That the Nightly Fill Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1440,
+        240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "042a49ff-a05a-5c58-a175-02f31fa76607",
+      "name": "Nothing to Fill Tonight",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Fill in missing work emails in a Google Sheet\n\nEvery night Unlimited Email Finder looks up the work email of every new row in your lead sheet that has a name and a company domain, and writes the email into the sheet.\n\n### Who it is for\nAnyone who collects names and companies in Google Sheets, from events, LinkedIn or account research, and needs emails to reach out.\n\n### How it works\n1. At 2 AM the sheet is read.\n2. Rows with a name and a domain but no email are picked.\n3. They go to Unlimited Email Finder as one list; the node waits for the results.\n4. email, email_status, email_confidence and checked_at are written into each row.\n5. Slack gets the counts.\n\n### Set up\n1. Add three columns to your sheet, email_status, email_confidence and checked_at, next to your email column.\n2. Google Sheets credential; pick the same document and tab in both Sheets nodes.\n3. In Settings, type the names of your first name, last name, domain and email columns.\n4. Unlimited Email Finder and Slack credentials.\n\n### Notes\nA website link in the domain column works too. The same person in several rows is looked up once and written into every row. One list takes up to 100,000 people.\n\n### Community node\nThis template uses the community node **n8n-nodes-unlimitedemailfinder** (1.0.0, [npm](https://www.npmjs.com/package/n8n-nodes-unlimitedemailfinder)). On n8n Cloud and self-hosted n8n, open the nodes panel, search Unlimited Email Finder and install it. Create a Unlimited Email Finder API credential with a key from app.unlimitedemailfinder.com/api-keys.\n\n### About Unlimited Email Finder\nUnlimited Email Finder finds the work email of a person from the name and the company domain. Every plan is unlimited; plans differ only in speed, so looking people up again never costs extra. Each person comes back found, catch_all or not_found, with a confidence from 0 to 100.",
+        "height": 800,
+        "width": 640,
+        "color": 4
+      },
+      "id": "210533a0-69ce-54e6-8af2-74a15be007ad",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Find the rows without an email\n\nReads the whole sheet and keeps rows that have a first name, a last name and a company domain but no email yet. Rows looked up before (email_status set) are skipped.",
+        "height": 330,
+        "width": 1180,
+        "color": 7
+      },
+      "id": "a22ff2cf-86ad-570c-a030-3a44d0604923",
+      "name": "Note 1: 1. Find the rows without an email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find as one list and write back\n\nAll picked rows go to Unlimited Email Finder as one list. The node waits until it is done, then the results are matched to their rows and written into the email, email_status, email_confidence and checked_at columns.",
+        "height": 330,
+        "width": 700,
+        "color": 5
+      },
+      "id": "2d04db4b-be20-5a50-af55-3b63cd7428d5",
+      "name": "Note 2: 2. Find as one list and write back",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Report\n\nSlack gets tonight's counts. If the list fails, Slack gets the error and the sheet stays as it was.",
+        "height": 546,
+        "width": 1180,
+        "color": 3
+      },
+      "id": "a38e3fe4-f826-5ea5-99e5-389bf5e3affe",
+      "name": "Note 3: 3. Report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        -136
+      ]
+    }
+  ],
+  "connections": {
+    "Every Night at 2 AM": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read All Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Rows": {
+      "main": [
+        [
+          {
+            "node": "Pick Rows Without an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Rows Without an Email": {
+      "main": [
+        [
+          {
+            "node": "Any Rows to Fill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Rows to Fill": {
+      "main": [
+        [
+          {
+            "node": "Find the Emails as One List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing to Fill Tonight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the Emails as One List": {
+      "main": [
+        [
+          {
+            "node": "Match Results to Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert That the Nightly Fill Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Results to Rows": {
+      "main": [
+        [
+          {
+            "node": "Write Emails Back to the Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Emails Back to the Sheet": {
+      "main": [
+        [
+          {
+            "node": "Count Tonight's Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Tonight's Results": {
+      "main": [
+        [
+          {
+            "node": "Post the Nightly Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

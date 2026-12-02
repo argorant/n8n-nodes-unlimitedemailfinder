@@ -1,0 +1,583 @@
+{
+  "name": "Add a work email to new leads from your website with Unlimited Email Finder and send them to HubSpot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-email",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "05b4a215-5f16-5b4d-8f29-718d8af28da1",
+      "name": "When a Lead Comes In",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "536e2bb4-581a-5ba3-8f74-3f8aa2ffeb30"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accepts first_name and last_name (or name) plus company domain or website.\nconst b = $json.body ?? {};\nlet first = String(b.first_name ?? '').trim();\nlet last = String(b.last_name ?? '').trim();\nif ((!first || !last) && b.name) {\n  const parts = String(b.name).trim().split(/\\s+/);\n  first = first || parts[0] || '';\n  last = last || parts.slice(1).join(' ');\n}\nreturn [{ json: { first_name: first, last_name: last, domain: String(b.domain ?? b.website ?? '').trim(), source: String(b.source ?? 'website') } }];"
+      },
+      "id": "bb5059c4-aa52-5f74-be05-a22243ce3255",
+      "name": "Read the Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4b715948-5903-50ea-9454-c00ce412a469",
+              "leftValue": "={{ $json.first_name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "409639e4-cdf2-5d29-be92-34b0242ad9cb",
+              "leftValue": "={{ $json.last_name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "2ee4df5b-424a-5848-8e4d-1957cc8bf01a",
+              "leftValue": "={{ $json.domain }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5746ff6-1895-51fa-96b2-8de78fe9678a",
+      "name": "Has a Name and a Domain",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "find",
+        "nameFormat": "firstLast",
+        "firstName": "={{ $json.first_name }}",
+        "lastName": "={{ $json.last_name }}",
+        "domain": "={{ $json.domain }}"
+      },
+      "id": "5bdcfbcb-d0e5-5f51-94f4-4ad664c8f9db",
+      "name": "Find the Work Email",
+      "type": "n8n-nodes-unlimitedemailfinder.unlimitedEmailFinder",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ email: $json.email, status: $json.status, confidence: $json.confidence }) }}",
+        "options": {}
+      },
+      "id": "7fc14b0d-6741-51e3-a695-5f521d7027f8",
+      "name": "Answer the Website",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8bae9563-c589-5c07-88e1-c6544099bb13",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "found",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Found"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "823462c2-7af9-57e5-8cea-29d3a1f7cfd4",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "catch_all",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Catch-All"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Not found"
+        }
+      },
+      "id": "375eb635-e281-54c2-a022-d09d61e7d352",
+      "name": "Route by Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.first_name }}",
+          "lastName": "={{ $json.last_name }}",
+          "leadStatus": "NEW"
+        },
+        "options": {}
+      },
+      "id": "38a20851-5949-54c5-87ae-472f53d7e5cd",
+      "name": "Add the Lead to HubSpot as New",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.first_name }}",
+          "lastName": "={{ $json.last_name }}",
+          "leadStatus": "OPEN"
+        },
+        "options": {}
+      },
+      "id": "bc83d8a9-7546-58d9-a760-2cfa859e263d",
+      "name": "Add the Lead to HubSpot as Open",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=New lead {{ $('Read the Lead').item.json.first_name }} {{ $('Read the Lead').item.json.last_name }} at {{ $('Read the Lead').item.json.domain }}. The most likely email is {{ $('Route by Status').item.json.email }} with confidence {{ $('Route by Status').item.json.confidence }}. Added to HubSpot as Open, not as New.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "3f8a0e46-a6bc-5092-b3d6-853983b3bcb8",
+      "name": "Tell Sales About the Catch-All Lead",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "first_name": "={{ $('Read the Lead').item.json.first_name }}",
+            "last_name": "={{ $('Read the Lead').item.json.last_name }}",
+            "domain": "={{ $('Read the Lead').item.json.domain }}",
+            "source": "={{ $('Read the Lead').item.json.source }}",
+            "logged_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_name",
+              "displayName": "last_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2f1f19d-b59a-593e-87b8-46262943c8dd",
+      "name": "Log the Lead Without an Email",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ email: null, status: \"not_found\", error: \"Send first_name, last_name and domain.\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "4deabf12-78f4-55ca-bbed-d7ded8943aca",
+      "name": "Answer That Name or Domain Is Missing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ email: null, status: \"unknown\" }) }}",
+        "options": {}
+      },
+      "id": "69a0004a-1b31-52e1-9505-92f9ed8a807d",
+      "name": "Answer While the Lookup Cannot Run",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=The email lookup failed for {{ $('Read the Lead').item.json.first_name }} {{ $('Read the Lead').item.json.last_name }} at {{ $('Read the Lead').item.json.domain }}. The error was {{ $json.error }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c7249fe5-70d6-5507-964c-90f9595183a7",
+      "name": "Alert That the Lookup Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1200,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Add a work email to new leads\n\nYour demo form asks for a name and a company website, not for an email. This workflow finds the work email with Unlimited Email Finder and sends the lead to HubSpot.\n\n### Who it is for\nTeams with short forms, chat widgets or partner referrals that bring in names and companies.\n\n### How it works\n1. POST {\"first_name\": \"Maya\", \"last_name\": \"Chen\", \"domain\": \"amazon.com\"} to the webhook URL.\n2. Unlimited Email Finder finds the work email and the caller gets {\"email\", \"status\", \"confidence\"} back.\n3. Found leads become HubSpot contacts with lead status New (enroll New leads in your sequence with a HubSpot workflow).\n4. Catch-all leads become HubSpot contacts with lead status Open, and Slack gets a note.\n5. Leads without an email are logged in Google Sheets.\n\n### Set up\n1. Unlimited Email Finder credential.\n2. HubSpot app token credential on both HubSpot nodes.\n3. Google Sheets credential and a sheet with first_name, last_name, domain, source, logged_at.\n4. Slack credential and a channel on both Slack nodes.\n5. Activate and call the production webhook URL from your form.\n\n### Change it\nSwap HubSpot for your CRM, or raise the bar and send only leads above a confidence you choose.\n\n### Community node\nThis template uses the community node **n8n-nodes-unlimitedemailfinder** (1.0.0, [npm](https://www.npmjs.com/package/n8n-nodes-unlimitedemailfinder)). On n8n Cloud and self-hosted n8n, open the nodes panel, search Unlimited Email Finder and install it. Create a Unlimited Email Finder API credential with a key from app.unlimitedemailfinder.com/api-keys.\n\n### About Unlimited Email Finder\nUnlimited Email Finder finds the work email of a person from the name and the company domain. Every plan is unlimited; plans differ only in speed, so looking people up again never costs extra. Each person comes back found, catch_all or not_found, with a confidence from 0 to 100.",
+        "height": 816,
+        "width": 640,
+        "color": 4
+      },
+      "id": "b228d0fb-aa43-555c-9793-f91acfe45a76",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Lead in\n\nYour site or form tool posts the name and the company domain or website. Leads without both get a 400 answer at once.",
+        "height": 566,
+        "width": 940,
+        "color": 7
+      },
+      "id": "b76eb709-545d-50b3-9012-b6f6d083c5b5",
+      "name": "Note 1: 1. Lead in",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -136
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find and route\n\nUnlimited Email Finder finds the work email and the website gets it back as JSON. Found leads go to HubSpot as New, catch-all leads as Open with a Slack note, and leads without an email are logged in a sheet.",
+        "height": 730,
+        "width": 1180,
+        "color": 5
+      },
+      "id": "e1919418-775d-59af-a8f8-545eb16a0a8c",
+      "name": "Note 2: 2. Find and route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. When the lookup fails\n\nThe website still gets an answer and Slack is told, so no lead is lost.",
+        "height": 306,
+        "width": 460,
+        "color": 3
+      },
+      "id": "2b44dce8-e8e4-5832-b258-964b59947aa0",
+      "name": "Note 3: 3. When the lookup fails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        900,
+        124
+      ]
+    }
+  ],
+  "connections": {
+    "When a Lead Comes In": {
+      "main": [
+        [
+          {
+            "node": "Read the Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the Lead": {
+      "main": [
+        [
+          {
+            "node": "Has a Name and a Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has a Name and a Domain": {
+      "main": [
+        [
+          {
+            "node": "Find the Work Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer That Name or Domain Is Missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the Work Email": {
+      "main": [
+        [
+          {
+            "node": "Answer the Website",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer While the Lookup Cannot Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer the Website": {
+      "main": [
+        [
+          {
+            "node": "Route by Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Status": {
+      "main": [
+        [
+          {
+            "node": "Add the Lead to HubSpot as New",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add the Lead to HubSpot as Open",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log the Lead Without an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add the Lead to HubSpot as Open": {
+      "main": [
+        [
+          {
+            "node": "Tell Sales About the Catch-All Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer While the Lookup Cannot Run": {
+      "main": [
+        [
+          {
+            "node": "Alert That the Lookup Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
