@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-unlimitedemailfinder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Find a work email from a name and a company domain in n8n with Unlimited Email Finder, one person or a whole list. Every plan is unlimited, plans differ only in speed. Works in workflows and as an AI agent tool.",
   "license": "MIT",
   "homepage": "https://unlimitedemailfinder.com",
@@ -18,7 +18,7 @@
   ],
   "author": {
     "name": "Unlimited",
-    "email": "support@argorant.com",
+    "email": "dev@argorant.com",
     "url": "https://unlimitedemailfinder.com"
   },
   "repository": {
